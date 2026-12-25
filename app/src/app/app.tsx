@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useState, type FormEvent } from "react";
 import "../index.css";
 
 import logo from "../logo.svg";
@@ -7,19 +7,32 @@ import { useGetUsers } from "./hooks/use-get-users";
 import { usePostUser } from "./hooks/use-post-user";
 
 export function App() {
-	const users = useGetUsers();
-	const { postUser } = usePostUser();
+	const { users, loading, error, refetch } = useGetUsers();
+	const { postUser, submitting } = usePostUser();
+	const [name, setName] = useState("");
+	const [email, setEmail] = useState("");
+	const [formError, setFormError] = useState<string | null>(null);
 
-	const nameRef = useRef<HTMLInputElement>(null);
-	const emailRef = useRef<HTMLInputElement>(null);
+	async function submit(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setFormError(null);
 
-	async function submit() {
-		const name = nameRef.current?.value;
-		const email = emailRef.current?.value;
+		const trimmedName = name.trim();
+		const trimmedEmail = email.trim();
+		if (!trimmedName || !trimmedEmail) {
+			setFormError("Name and email are required.");
+			return;
+		}
 
-		if (name && email) {
-			await postUser(name, email);
-			window.location.reload();
+		try {
+			await postUser(trimmedName, trimmedEmail);
+			setName("");
+			setEmail("");
+			await refetch();
+		} catch (error) {
+			setFormError(
+				error instanceof Error ? error.message : "Failed to create user",
+			);
 		}
 	}
 
@@ -39,16 +52,42 @@ export function App() {
 			</div>
 
 			<h1 className="text-5xl font-bold my-4 leading-tight">Create New User</h1>
-			<input ref={nameRef} type="text" placeholder="Name" />
-			<input ref={emailRef} type="email" placeholder="Email" />
-			<button type="button" onClick={submit}>
-				Create
-			</button>
+			<form onSubmit={submit} className="flex flex-col items-center gap-2">
+				<input
+					type="text"
+					placeholder="Name"
+					value={name}
+					onChange={(event) => setName(event.target.value)}
+				/>
+				<input
+					type="email"
+					placeholder="Email"
+					value={email}
+					onChange={(event) => setEmail(event.target.value)}
+				/>
+				<button type="submit" disabled={submitting}>
+					{submitting ? "Creating..." : "Create"}
+				</button>
+				{formError && (
+					<p role="alert" className="text-red-400">
+						{formError}
+					</p>
+				)}
+			</form>
 
 			<h1 className="text-5xl font-bold my-4 leading-tight">List of Users</h1>
-			{users && users.length > 0 ? (
+			{loading ? (
+				<p>Loading users...</p>
+			) : error ? (
+				<div role="alert" className="flex flex-col items-center gap-2">
+					<p className="text-red-400">{error}</p>
+					<button type="button" onClick={() => void refetch()}>
+						Retry
+					</button>
+				</div>
+			) : users.length > 0 ? (
 				users.map((user) => (
-					<div key={user.name + user.email}>
+					<div key={user.id}>
 						{user.name} ({user.email})
 					</div>
 				))
