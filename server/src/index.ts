@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createUser, getAllUsers } from "./collections/users-collection";
+import { validateCreateUserRequest } from "./services/validation";
 
 // TODO: move to a shared module
 export type UserDto = {
@@ -41,9 +42,9 @@ app.get("/api/users", async (c) => {
 app.post("/api/users", async (c) => {
   // curl to test this endpoint:
   //   curl -X POST -H "Content-Type: application/json" -d '{"name":"Jake","email":"jake@example.com"}' http://localhost:3000/api/users
-  let body: CreateUserRequest | undefined;
+  let rawBody: unknown;
   try {
-    body = await c.req.json();
+    rawBody = await c.req.json();
   } catch (error) {
     return Response.json(
       { error: "Invalid JSON body", details: JSON.stringify(error) },
@@ -51,21 +52,25 @@ app.post("/api/users", async (c) => {
     );
   }
 
-  if (!body || !body.name || !body.email) {
-    return Response.json(
-      { error: "Missing required fields: name and email" },
-      { status: 400 },
-    );
+  const validation = validateCreateUserRequest(rawBody);
+  if (!validation.ok) {
+    return Response.json({ error: validation.error }, { status: 400 });
   }
 
   try {
-    const record = await createUser(body);
+    const record = await createUser(validation.value);
 
     return Response.json({
       message: "User created successfully",
       user: record,
     });
   } catch (error) {
+    if (String(error).toLowerCase().includes("duplicate key")) {
+      return Response.json(
+        { error: "A user with that email already exists" },
+        { status: 409 },
+      );
+    }
     return Response.json(
       { error: "Database error", details: String(error) },
       { status: 500 },

@@ -15,6 +15,6 @@ export async function createUser(body: CreateUserRequest) {
     const records = await pg`insert into users ${pg(body)} returning *`;
     return records[0];
   } catch (error) {
-    throw new Error(`Failed to fetch users: ${String(error)}`);
+    throw new Error(`Failed to create user: ${String(error)}`);
   }
 }
